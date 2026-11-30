@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="現場手帖">
+<meta name="theme-color" content="#1f4e79">
+<title>現場手帖</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="title">📒 現場手帖</div>
+  <div class="sub" id="status"></div>
+  <button class="menu-btn" id="menuBtn" aria-label="メニュー">☰</button>
+</header>
+
+<main>
+  <!-- 書く -->
+  <section class="card" id="formCard">
+    <div class="form-title" id="formTitle">今日の気づき</div>
+    <div class="kinds" id="kinds"></div>
+    <textarea id="fText" rows="3" placeholder="見たこと・言われたこと・気づいたこと"></textarea>
+    <div class="row">
+      <input id="fWho" type="text" list="whoList" placeholder="だれから">
+      <input id="fPlace" type="text" list="placeList" placeholder="どこで">
+    </div>
+    <datalist id="whoList"></datalist>
+    <datalist id="placeList"></datalist>
+    <details id="more">
+      <summary>もっと書く（こうしたら良くなった・アプリにほしいこと・日にち）</summary>
+      <label>こうしたらもっと良くなった</label>
+      <textarea id="fBetter" rows="2" placeholder="例：前の日に段取りを電話しておけば、朝の待ちがなかった"></textarea>
+      <label>アプリにほしいこと</label>
+      <textarea id="fWant" rows="2" placeholder="例：KYに写真を1枚つけたい"></textarea>
+      <label>日にち</label>
+      <input id="fDate" type="date">
+    </details>
+    <div class="row btns">
+      <button class="btn primary" id="saveBtn">書いて残す</button>
+      <button class="btn" id="cancelBtn" hidden>やめる</button>
+      <button class="btn danger" id="delBtn" hidden>消す</button>
+    </div>
+  </section>
+
+  <!-- 一覧 -->
+  <div class="tools">
+    <input id="q" type="search" placeholder="さがす">
+    <select id="kindFilter"></select>
+  </div>
+  <div id="count" class="muted small"></div>
+  <ul id="list" class="list"></ul>
+</main>
+
+<!-- メニュー -->
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-body">
+    <div class="sheet-title">PCとのやりとり</div>
+    <button class="btn primary wide" id="sendBtn">📤 PCへ送る</button>
+    <p class="muted small">共有の画面が出たら「Dropboxに保存」（または「"ファイル"に保存」）を選び、<b>現場データ › _気づき帳 › スマホから</b> に保存します。送ったあとも、この中には残ります（何度送っても二重にはなりません）。</p>
+    <button class="btn wide" id="replyBtn">📥 PCからの返事を読む</button>
+    <input type="file" id="replyFile" accept=".json,application/json" hidden>
+    <p class="muted small">PCのアプリで「スマホへ返事を書き出す」を押すと、<b>_気づき帳 › スマホへ</b> にファイルができます。それを選びます。</p>
+    <div class="sheet-title">この端末</div>
+    <label class="small">端末の名前（送るファイルの名前に入ります）</label>
+    <input id="devName" type="text" placeholder="例：iPhone、iPad">
+    <p class="muted small" id="storeInfo"></p>
+    <button class="btn wide" id="closeSheet">とじる</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
