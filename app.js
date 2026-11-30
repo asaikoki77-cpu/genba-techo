@@ -3,18 +3,20 @@
 // PCへは「PCへ送る」でファイルにして Dropbox に保存 → PCの完成図書アプリが取り込む。
 
 const KEY = 'kizuki.v1';
-const KINDS = ['提案', '愚痴', '名言', '書類', '工程', '安全', '品質', '段取り・道具', 'お金', '人・やりとり', 'そのほか'];
+const KINDS = ['提案', '愚痴', '名言', '書類', '工程', '安全', '品質', '段取り・道具', 'お金', '人・やり取り', 'その他'];
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let db = load();
 let edit = null;        // 直している1件
-let kind = db.lastKind || 'そのほか';
+let kind = db.lastKind || 'その他';
 
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { items: d.items || [], deleted: d.deleted || [], device: d.device || '', lastKind: d.lastKind || '' };
+    const OLD = { 'そのほか': 'その他', '人・やりとり': '人・やり取り' }; // 前の名前（ひらがな）で書いたもの
+    const items = (d.items || []).map((i) => ({ ...i, kind: OLD[i.kind] || i.kind }));
+    return { items, deleted: d.deleted || [], device: d.device || '', lastKind: OLD[d.lastKind] || d.lastKind || '' };
   } catch (e) { return { items: [], deleted: [], device: '', lastKind: '' }; }
 }
 function save() {
@@ -98,7 +100,7 @@ function renderList() {
     if (q && !q.split(/\s+/).every((w) => [it.text, it.who, it.place, it.better, it.want, it.kind, it.reply].join(' ').includes(w))) return false;
     return true;
   }).sort((a, b) => ((b.date || '') + (b.createdAt || '')).localeCompare((a.date || '') + (a.createdAt || '')));
-  $('#count').textContent = `${items.length}件／ぜんぶで${db.items.length}件`;
+  $('#count').textContent = `${items.length}件／全部で${db.items.length}件`;
   if (!items.length) {
     $('#list').innerHTML = `<li class="empty">${db.items.length ? '当てはまるものがありません' : 'まだ何も書いていません。上に1行書いてみてください。'}</li>`;
     return;
@@ -108,7 +110,7 @@ function renderList() {
     if (it.date !== day) {
       day = it.date;
       const d = new Date(day + 'T00:00');
-      html += `<li class="day">${isNaN(d) ? '日にちなし' : `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`}</li>`;
+      html += `<li class="day">${isNaN(d) ? '日付なし' : `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`}</li>`;
     }
     const unsent = !it.sentAt || it.sentAt < it.updatedAt;
     const st = it.status === 'アプリに入れた' ? '<span class="tag ok">アプリに入れた</span>' : it.status === '今はいらない' ? '<span class="tag gray">今はいらない</span>' : '';
@@ -116,7 +118,7 @@ function renderList() {
       <div class="meta"><span class="tag">${esc(it.kind)}</span>${it.who ? `<span>🗣${esc(it.who)}</span>` : ''}${it.place ? `<span>📍${esc(it.place)}</span>` : ''}${st}${unsent ? '<span class="dot" title="まだPCへ送っていない">●</span>' : ''}</div>
       ${it.text ? `<div class="body">${esc(it.text)}</div>` : ''}
       ${it.better ? `<div class="better">👍 こうしたら良くなった：${esc(it.better)}</div>` : ''}
-      ${it.want ? `<div class="want">💡 アプリにほしい：${esc(it.want)}</div>` : ''}
+      ${it.want ? `<div class="want">💡 アプリに欲しい：${esc(it.want)}</div>` : ''}
       ${it.reply ? `<div class="reply">🛠 ${esc(it.reply)}</div>` : ''}
     </li>`;
   }
@@ -132,7 +134,7 @@ function renderList() {
 }
 function updateStatus() {
   const unsent = db.items.filter((i) => !i.sentAt || i.sentAt < i.updatedAt).length;
-  $('#status').textContent = unsent ? `PCへ まだ送っていない ${unsent}件` : (db.items.length ? 'ぜんぶPCへ送りました' : '');
+  $('#status').textContent = unsent ? `PCへ まだ送っていない ${unsent}件` : (db.items.length ? '全部PCへ送りました' : '');
 }
 
 // ---------- PCへ送る ----------
@@ -150,7 +152,7 @@ async function sendToPc() {
       return;
     }
   } catch (e) {
-    if (e && e.name === 'AbortError') { toast('やめました'); return; }
+    if (e && e.name === 'AbortError') { toast('取り消しました'); return; }
   }
   // 共有が使えないとき：ファイルとして保存
   const a = document.createElement('a');
@@ -171,15 +173,15 @@ async function readReply(file) {
     if (mine) {
       if ((p.reply || '') !== (mine.reply || '') || (p.status || '') !== (mine.status || '')) { mine.reply = p.reply || ''; mine.status = p.status || ''; upd++; }
     } else {
-      // ほかの端末（iPad など）やPCで書いたもの
-      db.items.push({ id: p.id, date: p.date || '', place: p.place || '', who: p.who || '', kind: KINDS.includes(p.kind) ? p.kind : 'そのほか',
+      // 他の端末（iPad など）やPCで書いたもの
+      db.items.push({ id: p.id, date: p.date || '', place: p.place || '', who: p.who || '', kind: KINDS.includes(p.kind) ? p.kind : ({ 'そのほか': 'その他', '人・やりとり': '人・やり取り' }[p.kind] || 'その他'),
         text: p.text || '', better: p.better || '', want: p.want || '', status: p.status || '', reply: p.reply || '',
         device: p.device || 'PC', createdAt: p.createdAt || now(), updatedAt: p.updatedAt || p.createdAt || now(), sentAt: now() });
       add++;
     }
   }
   save(); renderList();
-  toast(`返事 ${upd}件・ほかで書いたもの ${add}件 を入れました`);
+  toast(`返事 ${upd}件・他の端末で書いたもの ${add}件 を入れました`);
 }
 
 // ---------- メニュー ----------
@@ -194,7 +196,7 @@ function openSheet() {
 }
 
 function init() {
-  $('#kindFilter').innerHTML = '<option value="">しゅるい：ぜんぶ</option><option value="_unsent">まだ送っていない</option><option value="_want">アプリにほしいこと</option><option value="_reply">返事のあるもの</option>'
+  $('#kindFilter').innerHTML = '<option value="">種類：全部</option><option value="_unsent">まだ送っていない</option><option value="_want">アプリに欲しいこと</option><option value="_reply">返事のあるもの</option>'
     + KINDS.map((k) => `<option>${esc(k)}</option>`).join('');
   $('#saveBtn').onclick = saveItem;
   $('#cancelBtn').onclick = () => { edit = null; fillForm(); };

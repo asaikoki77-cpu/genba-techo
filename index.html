@@ -28,18 +28,18 @@
     <div class="kinds" id="kinds"></div>
     <textarea id="fText" rows="3" placeholder="見たこと・言われたこと・気づいたこと"></textarea>
     <div class="row">
-      <input id="fWho" type="text" list="whoList" placeholder="だれから">
-      <input id="fPlace" type="text" list="placeList" placeholder="どこで">
+      <input id="fWho" type="text" list="whoList" placeholder="誰から">
+      <input id="fPlace" type="text" list="placeList" placeholder="場所">
     </div>
     <datalist id="whoList"></datalist>
     <datalist id="placeList"></datalist>
     <details id="more">
-      <summary>もっと書く（こうしたら良くなった・アプリにほしいこと・日にち）</summary>
+      <summary>もっと書く（こうしたら良くなった・アプリに欲しいこと・日付）</summary>
       <label>こうしたらもっと良くなった</label>
       <textarea id="fBetter" rows="2" placeholder="例：前の日に段取りを電話しておけば、朝の待ちがなかった"></textarea>
-      <label>アプリにほしいこと</label>
+      <label>アプリに欲しいこと</label>
       <textarea id="fWant" rows="2" placeholder="例：KYに写真を1枚つけたい"></textarea>
-      <label>日にち</label>
+      <label>日付</label>
       <input id="fDate" type="date">
     </details>
     <div class="row btns">
@@ -51,7 +51,7 @@
 
   <!-- 一覧 -->
   <div class="tools">
-    <input id="q" type="search" placeholder="さがす">
+    <input id="q" type="search" placeholder="探す">
     <select id="kindFilter"></select>
   </div>
   <div id="count" class="muted small"></div>
@@ -61,7 +61,7 @@
 <!-- メニュー -->
 <div class="sheet" id="sheet" hidden>
   <div class="sheet-body">
-    <div class="sheet-title">PCとのやりとり</div>
+    <div class="sheet-title">PCとのやり取り</div>
     <button class="btn primary wide" id="sendBtn">📤 PCへ送る</button>
     <p class="muted small">共有の画面が出たら「Dropboxに保存」（または「"ファイル"に保存」）を選び、<b>現場データ › _気づき帳 › スマホから</b> に保存します。送ったあとも、この中には残ります（何度送っても二重にはなりません）。</p>
     <button class="btn wide" id="replyBtn">📥 PCからの返事を読む</button>
@@ -71,7 +71,7 @@
     <label class="small">端末の名前（送るファイルの名前に入ります）</label>
     <input id="devName" type="text" placeholder="例：iPhone、iPad">
     <p class="muted small" id="storeInfo"></p>
-    <button class="btn wide" id="closeSheet">とじる</button>
+    <button class="btn wide" id="closeSheet">閉じる</button>
   </div>
 </div>
 
