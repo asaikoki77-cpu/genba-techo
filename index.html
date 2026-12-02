@@ -31,6 +31,16 @@
       <input id="fWho" type="text" list="whoList" placeholder="誰から">
       <input id="fPlace" type="text" list="placeList" placeholder="場所">
     </div>
+    <label class="todo-ck"><input type="checkbox" id="fTodo"> 📌 やること（宿題）にする</label>
+    <div class="row" id="todoRow" hidden>
+      <input id="fOwner" type="text" list="ownerList" placeholder="担当（自分・業者さんなど）">
+      <input id="fDue" type="date" title="期限">
+    </div>
+    <datalist id="ownerList"></datalist>
+    <div class="photo-row">
+      <label class="btn photo-btn">📷 写真をつける<input type="file" id="fPhotoIn" accept="image/*" multiple hidden></label>
+    </div>
+    <div class="photos" id="fPhotos"></div>
     <datalist id="whoList"></datalist>
     <datalist id="placeList"></datalist>
     <details id="more">
@@ -38,7 +48,7 @@
       <label>こうしたらもっと良くなった</label>
       <textarea id="fBetter" rows="2" placeholder="例：前の日に段取りを電話しておけば、朝の待ちがなかった"></textarea>
       <label>アプリに欲しいこと</label>
-      <textarea id="fWant" rows="2" placeholder="例：KYに写真を1枚つけたい"></textarea>
+      <textarea id="fWant" rows="2" placeholder="例：KYの下書きに注意する場所の写真を出したい"></textarea>
       <label>日付</label>
       <input id="fDate" type="date">
     </details>
@@ -63,7 +73,7 @@
   <div class="sheet-body">
     <div class="sheet-title">PCとのやり取り</div>
     <button class="btn primary wide" id="sendBtn">📤 PCへ送る</button>
-    <p class="muted small">共有の画面が出たら「Dropboxに保存」（または「"ファイル"に保存」）を選び、<b>現場データ › _気づき帳 › スマホから</b> に保存します。送ったあとも、この中には残ります（何度送っても二重にはなりません）。</p>
+    <p class="muted small">共有の画面が出たら「Dropboxに保存」（または「"ファイル"に保存」）を選び、<b>現場データ › _気づき帳 › スマホから</b> に保存します。送ったあとも、この中には残ります（何度送っても二重にはなりません）。写真は、まだ送っていないものだけを入れます。</p>
     <button class="btn wide" id="replyBtn">📥 PCからの返事を読む</button>
     <input type="file" id="replyFile" accept=".json,application/json" hidden>
     <p class="muted small">PCのアプリで「スマホへ返事を書き出す」を押すと、<b>_気づき帳 › スマホへ</b> にファイルができます。それを選びます。</p>
@@ -73,6 +83,17 @@
     <p class="muted small" id="storeInfo"></p>
     <button class="btn wide" id="closeSheet">閉じる</button>
   </div>
+</div>
+
+<!-- 写真に書き込む -->
+<div class="mk" id="mk" hidden>
+  <div class="mk-top">
+    <button type="button" class="mk-b" id="mkCancel">やめる</button>
+    <span class="mk-title">注意するところに書き込む</span>
+    <button type="button" class="mk-b mk-done" id="mkDone">できた</button>
+  </div>
+  <div class="mk-stage" id="mkStage"><canvas id="mkCanvas"></canvas></div>
+  <div class="mk-tools" id="mkTools"></div>
 </div>
 
 <div class="toast" id="toast" hidden></div>
