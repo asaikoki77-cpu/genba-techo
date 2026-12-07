@@ -16,8 +16,8 @@ function load() {
     const d = JSON.parse(localStorage.getItem(KEY) || '{}');
     const OLD = { 'そのほか': 'その他', '人・やりとり': '人・やり取り' }; // 前の名前（ひらがな）で書いたもの
     const items = (d.items || []).map((i) => ({ ...i, kind: OLD[i.kind] || i.kind }));
-    return { items, deleted: d.deleted || [], device: d.device || '', lastKind: OLD[d.lastKind] || d.lastKind || '' };
-  } catch (e) { return { items: [], deleted: [], device: '', lastKind: '' }; }
+    return { items, deleted: d.deleted || [], device: d.device || '', lastKind: OLD[d.lastKind] || d.lastKind || '', tab: d.tab || 'todo' };
+  } catch (e) { return { items: [], deleted: [], device: '', lastKind: '', tab: 'todo' }; }
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -36,9 +36,11 @@ function today() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 function stamp() { return today().replace(/-/g, '') + '-' + new Date().toTimeString().slice(0, 5).replace(':', ''); }
-function toast(msg, err) {
-  const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, err ? 6000 : 2500);
+function toast(msg, err, undo) {
+  const t = $('#toast'); $('#toastMsg').textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false;
+  const u = $('#toastUndo'); u.hidden = !undo;
+  u.onclick = () => { t.hidden = true; if (undo) undo(); };
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, err ? 6000 : undo ? 5000 : 2500);
 }
 
 // ---------- 写真（端末の中の写真箱 IndexedDB に入れる。文字の帳面とは別。電波なしで撮れる） ----------
@@ -264,7 +266,7 @@ function fillForm() {
   $('#formTitle').textContent = edit ? '✏ 直す' : '今日の気づき';
   $('#fText').value = e.text; $('#fWho').value = e.who; $('#fPlace').value = e.place;
   $('#fBetter').value = e.better; $('#fWant').value = e.want; $('#fDate').value = e.date || today();
-  $('#fTodo').checked = !!e.todo; $('#fOwner').value = e.owner || ''; $('#fDue').value = e.due || '';
+  $('#fTodo').checked = !!e.todo; $('#fOwner').value = e.owner || ''; $('#fDue').value = e.due || ''; $('#fPri').checked = e.pri === '1';
   $('#todoRow').hidden = !e.todo;
   $('#more').open = !!(edit && (e.better || e.want));
   formPhotos = edit ? [...(edit.photos || [])] : []; formNewPhotos = [];
@@ -286,7 +288,7 @@ function saveItem() {
   const v = {
     text: $('#fText').value.trim(), who: $('#fWho').value.trim(), place: $('#fPlace').value.trim(),
     better: $('#fBetter').value.trim(), want: $('#fWant').value.trim(), date: $('#fDate').value || today(), kind,
-    todo: $('#fTodo').checked ? '1' : '', owner: $('#fTodo').checked ? $('#fOwner').value.trim() : '', due: $('#fTodo').checked ? $('#fDue').value : '',
+    todo: $('#fTodo').checked ? '1' : '', owner: $('#fTodo').checked ? $('#fOwner').value.trim() : '', due: $('#fTodo').checked ? $('#fDue').value : '', pri: $('#fTodo').checked && $('#fPri').checked ? '1' : '',
   };
   if (!v.todo) v.done = '';
   if (!v.text && !v.better && !v.want && !formPhotos.length) { toast('何か1つ書くか、写真をつけてください', true); $('#fText').focus(); return; }
@@ -307,14 +309,14 @@ function saveItem() {
   formNewPhotos = [];
   db.lastKind = kind;
   edit = null;
-  save(); fillForm(); renderList();
+  save(); fillForm(); renderList(); goBack();
 }
 function deleteItem() {
   if (!edit || !confirm('この気づきを消しますか？')) return;
   db.items = db.items.filter((i) => i.id !== edit.id);
   dropPhotos([...(edit.photos || []), ...formNewPhotos]); formNewPhotos = [];
   if (!db.deleted.includes(edit.id)) db.deleted.push(edit.id);
-  edit = null; save(); fillForm(); renderList(); toast('消しました');
+  edit = null; save(); fillForm(); renderList(); toast('消しました'); goBack();
 }
 
 // ---------- 一覧 ----------
@@ -334,6 +336,7 @@ function renderList() {
   $('#count').textContent = `${items.length}件／全部で${db.items.length}件`;
   if (!items.length) {
     $('#list').innerHTML = `<li class="empty">${db.items.length ? '当てはまるものがありません' : 'まだ何も書いていません。上に1行書いてみてください。'}</li>`;
+    updateStatus();
     return;
   }
   let html = '', day = '';
@@ -384,9 +387,145 @@ function addDays(iso, n) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 function updateStatus() {
+  renderTodo();
   const unsent = db.items.filter((i) => !i.sentAt || i.sentAt < i.updatedAt).length;
   const todo = db.items.filter((i) => i.todo && !i.done), late = todo.filter((i) => i.due && i.due < today()).length;
   $('#status').textContent = [todo.length ? `やること${todo.length}${late ? `（切れ${late}）` : ''}` : '', unsent ? `未送信${unsent}` : (db.items.length ? '全部PCへ送りました' : '')].filter(Boolean).join('・');
+}
+
+// ---------- やること（黒板）：気づきの「やること」と同じもの。PCへもそのまま送られる ----------
+const WD = '日月火水木金土';
+let qaDue = '', tdOwner = '', tdPlace = '', backTo = '';
+const weekEnd = () => addDays(today(), (6 - new Date().getDay() + 7) % 7);           // 今週の土曜
+const nextWd = (n) => addDays(today(), (n - new Date().getDay() + 7) % 7);          // 次の○曜（今日を含む）
+const friday = () => (new Date().getDay() === 6 ? addDays(today(), 6) : nextWd(5));
+function bucket(it) {
+  if (!it.due) return 'none';
+  const t = today();
+  if (it.due < t) return 'over';
+  if (it.due === t) return 'today';
+  if (it.due === addDays(t, 1)) return 'tmr';
+  return it.due <= weekEnd() ? 'week' : 'later';
+}
+function dueText(d) {
+  const t = today(), x = new Date(d + 'T00:00');
+  if (d === t) return '今日';
+  if (d === addDays(t, 1)) return '明日';
+  const s = `${x.getMonth() + 1}/${x.getDate()}(${WD[x.getDay()]})`;
+  if (d < t) { const n = Math.round((new Date(t + 'T00:00') - x) / 864e5); return `${s} ${n}日過ぎ`; }
+  return s;
+}
+// 1行から期限・急ぎを読む（「明日」「金曜」「来週月曜」「12/10」「12月10日」「★」）
+function parseLine(line) {
+  const s = line.trim().replace(/^[・\-*●○◯□■]+\s*|^\d+[.)．）]\s*/, '');
+  let due = '';
+  const md = (m, d) => { const y = new Date().getFullYear(); let iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; if (iso < addDays(today(), -60)) iso = `${y + 1}${iso.slice(4)}`; return iso; };
+  let m;
+  if ((m = s.match(/(\d{1,2})\s*[\/月]\s*(\d{1,2})/))) due = md(+m[1], +m[2]);
+  else if (/明後日|あさって/.test(s)) due = addDays(today(), 2);
+  else if (/明日/.test(s)) due = addDays(today(), 1);
+  else if (/今日/.test(s)) due = today();
+  else if ((m = s.match(/来週の?([月火水木金土日])曜/))) { const d = new Date().getDay(), mon = addDays(today(), ((8 - d) % 7) || 7); due = addDays(mon, (WD.indexOf(m[1]) + 6) % 7); }
+  else if (/来週/.test(s)) { const d = new Date().getDay(); due = addDays(addDays(today(), ((8 - d) % 7) || 7), 4); }
+  else if (/今週/.test(s)) due = friday();
+  else if ((m = s.match(/([月火水木金土日])曜/))) due = nextWd(WD.indexOf(m[1]));
+  const pri = /[★☆]|至急|急ぎ/.test(s) ? '1' : '';
+  return { text: s.replace(/[★☆]\s*/g, '').trim(), due, pri };
+}
+function newTodo(text, due, pri, place, owner) {
+  return { id: newId(), date: today(), kind: 'その他', text, who: '', place: place || '', better: '', want: '',
+    todo: '1', owner: owner || '自分', due: due || '', pri: pri || '', done: '', photos: [], status: '', reply: '',
+    device: db.device, createdAt: now(), updatedAt: now(), sentAt: '' };
+}
+const isMine = (it) => !it.owner || it.owner === '自分';
+function tdRow(it) {
+  const m = [];
+  if (it.due) m.push(`<span class="d ${it.done ? '' : bucket(it)}">${esc(dueText(it.due))}</span>`);
+  if (it.place) m.push(`<span>📍${esc(it.place)}</span>`);
+  if (!isMine(it)) m.push(`<span>👤${esc(it.owner)}</span>`);
+  if ((it.photos || []).length) m.push(`<span>📷${it.photos.length}</span>`);
+  if (it.done) m.push(`<span>✔ ${esc(dueText(it.done).replace(/ .*/, ''))}</span>`);
+  return `<div class="td-row${it.pri === '1' && !it.done ? ' p1' : ''}${it.done ? ' done' : ''}">
+    <button type="button" class="td-chk" data-chk="${esc(it.id)}" aria-label="${it.done ? 'まだにもどす' : '済んだ'}"></button>
+    <div class="td-body" data-open="${esc(it.id)}"><div class="td-t">${esc(it.text)}</div>${m.length ? `<div class="td-m">${m.join('')}</div>` : ''}</div></div>`;
+}
+function renderTodo() {
+  const all = db.items.filter((i) => i.todo), open = all.filter((i) => !i.done);
+  const uniq = (f) => [...new Set(db.items.map((i) => (i[f] || '').trim()).filter(Boolean))];
+  $('#placeList').innerHTML = uniq('place').map((v) => `<option value="${esc(v)}">`).join('');
+  $('#ownerList').innerHTML = ['自分', ...uniq('owner'), ...uniq('who')].filter((v, i, x) => x.indexOf(v) === i).map((v) => `<option value="${esc(v)}">`).join('');
+  const n = (ks) => open.filter((i) => isMine(i) && ks.includes(bucket(i))).length;
+  $('#nOver').textContent = n(['over']); $('#nToday').textContent = n(['over', 'today']); $('#nWeek').textContent = n(['over', 'today', 'tmr', 'week']);
+  $('#tabTodo').textContent = `📌 やること${open.length ? ' ' + open.length : ''}`;
+  const places = [...new Set(open.map((i) => (i.place || '').trim()).filter(Boolean))].sort();
+  if (tdPlace && !places.includes(tdPlace)) tdPlace = '';
+  const chip = (attr, v, label, on) => `<button type="button" class="chip${on ? ' on' : ''}" ${attr}="${esc(v)}">${esc(label)}</button>`;
+  $('#tdFilter').innerHTML = [['', '全部'], ['me', '自分'], ['other', '人に頼んだ']].map(([v, l]) => chip('data-ow', v, l, tdOwner === v)).join('')
+    + (places.length ? '<span class="sep"></span>' + places.map((p) => chip('data-pl', p, '📍' + p, tdPlace === p)).join('') : '');
+  const list = open.filter((i) => (!tdOwner || (tdOwner === 'me') === isMine(i)) && (!tdPlace || i.place === tdPlace));
+  const sortFn = (a, b) => (b.pri === '1') - (a.pri === '1') || (a.due || '9').localeCompare(b.due || '9') || (a.createdAt || '').localeCompare(b.createdAt || '');
+  let html = '';
+  for (const [k, l] of [['over', '期限切れ'], ['today', '今日'], ['tmr', '明日'], ['week', '今週'], ['later', '来週から'], ['none', '期限なし']]) {
+    const g = list.filter((i) => bucket(i) === k).sort(sortFn);
+    if (g.length) html += `<div class="grp ${k}">${l}<i>${g.length}</i></div>` + g.map(tdRow).join('');
+  }
+  $('#tdList').innerHTML = html || `<p class="empty">${all.length ? 'やることはありません 👍' : '上の欄に書いて「追加」'}</p>`;
+  const done = all.filter((i) => i.done).sort((a, b) => (b.done || '').localeCompare(a.done || '') || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  $('#tdDone').hidden = !done.length;
+  $('#tdDoneSum').textContent = `済んだもの ${done.length}`;
+  $('#tdDoneList').innerHTML = $('#tdDone').open ? done.slice(0, 50).map(tdRow).join('') : '';
+}
+function setTab(t) {
+  db.tab = t === 'kizuki' ? 'kizuki' : 'todo'; save();
+  $('#vTodo').hidden = db.tab !== 'todo'; $('#vKizuki').hidden = db.tab !== 'kizuki';
+  document.querySelectorAll('#tabs .tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === db.tab));
+}
+function goBack() { if (backTo) { const t = backTo; backTo = ''; setTab(t); } }
+function setQaDue(v) { qaDue = v; $('#qaDate').value = ''; document.querySelectorAll('#qaDue .chip').forEach((c) => c.classList.toggle('on', c.dataset.due === v)); }
+function toggleDone(id) {
+  const it = db.items.find((i) => i.id === id);
+  if (!it) return;
+  const prev = { done: it.done, updatedAt: it.updatedAt };
+  it.done = it.done ? '' : today(); it.updatedAt = now(); save(); renderList();
+  toast(it.done ? `済み：${it.text}` : 'まだにもどしました', false, () => { Object.assign(it, prev); save(); renderList(); });
+}
+function initTodo() {
+  $('#tabs').onclick = (e) => { const b = e.target.closest('.tab'); if (b) { backTo = ''; setTab(b.dataset.tab); window.scrollTo(0, 0); } };
+  $('#qaDue').onclick = (e) => { const c = e.target.closest('.chip'); if (c) setQaDue(c.dataset.due); };
+  $('#qaDate').onchange = () => { const v = $('#qaDate').value; document.querySelectorAll('#qaDue .chip').forEach((c) => c.classList.toggle('on', !v && c.dataset.due === qaDue)); };
+  $('#qaPri').onclick = () => { const b = $('#qaPri'), on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); b.classList.toggle('on', on); };
+  $('#qaForm').onsubmit = (e) => {
+    e.preventDefault();
+    const p = parseLine($('#qaText').value);
+    if (!p.text) { $('#qaText').focus(); return; }
+    let due = $('#qaDate').value || (qaDue === '0' ? today() : qaDue === '1' ? addDays(today(), 1) : qaDue === 'fri' ? friday() : '') || p.due;
+    const pri = $('#qaPri').getAttribute('aria-pressed') === 'true' ? '1' : p.pri;
+    const it = newTodo(p.text, due, pri, $('#qaPlace').value.trim(), $('#qaOwner').value.trim());
+    db.items.push(it); save(); renderList();
+    $('#qaText').value = ''; setQaDue(''); $('#qaPri').setAttribute('aria-pressed', 'false'); $('#qaPri').classList.remove('on');
+    toast('追加しました（この端末に保存）', false, () => { db.items = db.items.filter((i) => i.id !== it.id); save(); renderList(); });
+  };
+  $('#bulkBtn').onclick = () => {
+    const lines = $('#bulkText').value.split(/\r?\n/).map(parseLine).filter((p) => p.text);
+    if (!lines.length) { toast('1行に1件ずつ書いてください', true); return; }
+    const pl = $('#qaPlace').value.trim(), ow = $('#qaOwner').value.trim();
+    const ids = lines.map((p) => { const it = newTodo(p.text, p.due, p.pri, pl, ow); db.items.push(it); return it.id; });
+    save(); renderList(); $('#bulkText').value = '';
+    toast(`${ids.length}件入れました`, false, () => { db.items = db.items.filter((i) => !ids.includes(i.id)); save(); renderList(); });
+  };
+  const onList = (e) => {
+    const c = e.target.closest('[data-chk]');
+    if (c) { toggleDone(c.dataset.chk); return; }
+    const o = e.target.closest('[data-open]');
+    if (o) { edit = db.items.find((i) => i.id === o.dataset.open) || null; if (!edit) return; backTo = 'todo'; setTab('kizuki'); fillForm(); window.scrollTo(0, 0); }
+  };
+  $('#tdList').onclick = onList; $('#tdDoneList').onclick = onList;
+  $('#tdDone').ontoggle = renderTodo;
+  $('#tdFilter').onclick = (e) => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    if (b.dataset.ow !== undefined) tdOwner = b.dataset.ow; else tdPlace = tdPlace === b.dataset.pl ? '' : b.dataset.pl;
+    renderTodo();
+  };
 }
 
 // ---------- PCへ送る ----------
@@ -473,7 +612,7 @@ function init() {
   $('#kindFilter').innerHTML = '<option value="">種類：全部</option><option value="_todo">📌 まだのやること</option><option value="_unsent">まだ送っていない</option><option value="_want">アプリに欲しいこと</option><option value="_reply">返事のあるもの</option><option value="_photo">写真のあるもの</option>'
     + KINDS.map((k) => `<option>${esc(k)}</option>`).join('');
   $('#saveBtn').onclick = saveItem;
-  $('#cancelBtn').onclick = () => { dropPhotos(formNewPhotos); edit = null; fillForm(); };
+  $('#cancelBtn').onclick = () => { dropPhotos(formNewPhotos); edit = null; fillForm(); goBack(); };
   $('#fTodo').onchange = (e) => { $('#todoRow').hidden = !e.target.checked; if (e.target.checked && !$('#fOwner').value) $('#fOwner').value = '自分'; };
   $('#fPhotoIn').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) addPhotos(fs); };
   $('#mkCancel').onclick = mkClose;
@@ -492,7 +631,8 @@ function init() {
   $('#sendBtn').onclick = sendToPc;
   $('#replyBtn').onclick = () => $('#replyFile').click();
   $('#replyFile').onchange = (e) => { const f = e.target.files[0]; if (f) readReply(f); e.target.value = ''; $('#sheet').hidden = true; };
-  fillForm(); renderList();
+  initTodo();
+  fillForm(); renderList(); setTab(db.tab || 'todo');
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); // 写真や書いたものを消されにくくする
   if (!db.device) {
     db.device = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : '端末';
