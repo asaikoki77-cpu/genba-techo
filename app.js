@@ -3,6 +3,8 @@
 // PCへは「PCへ送る」でファイルにして Dropbox に保存 → PCの完成図書アプリが取り込む。
 
 const KEY = 'kizuki.v1';
+const STORY = ['project', 'decision', 'result', 'struggle', 'next', 'scene', 'words']; // 昔の話（PCでまとめたもの。スマホでは見るだけ）
+const stars = (n) => '★'.repeat(+n || 0) + '☆'.repeat(3 - (+n || 0));
 const KINDS = ['提案', '愚痴', '名言', '書類', '工程', '安全', '品質', '段取り・道具', 'お金', '人・やり取り', 'その他'];
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -320,6 +322,13 @@ function deleteItem() {
 }
 
 // ---------- 一覧 ----------
+function storyCard(it) {
+  return `<div class="story"><div class="st-head">📖 ${esc(it.project || '')}　<span class="stars">${stars(it.struggle)}</span></div>
+    ${it.text ? `<div><b>起きたこと</b> ${esc(it.text)}</div>` : ''}
+    ${it.decision ? `<div><b>判断</b> ${esc(it.decision)}</div>` : ''}
+    ${it.result ? `<div><b>結果</b> ${esc(it.result)}</div>` : ''}
+    ${it.next ? `<div class="st-next">👉 ${esc(it.next)}</div>` : ''}</div>`;
+}
 function renderList() {
   const q = $('#q').value.trim();
   const kf = $('#kindFilter').value;
@@ -331,6 +340,7 @@ function renderList() {
     if (q && !q.split(/\s+/).every((w) => [it.text, it.who, it.place, it.better, it.want, it.kind, it.reply].join(' ').includes(w))) return false;
     if (kf === '_photo' && !(it.photos || []).length) return false;
     if (kf === '_todo' && !(it.todo && !it.done)) return false;
+    if (kf === '_story' && it.kind !== '昔の話') return false;
     return true;
   }).sort((a, b) => ((b.date || '') + (b.createdAt || '')).localeCompare((a.date || '') + (a.createdAt || '')));
   $('#count').textContent = `${items.length}件／全部で${db.items.length}件`;
@@ -351,7 +361,7 @@ function renderList() {
     html += `<li class="item${it.status ? ' done' : ''}" data-id="${esc(it.id)}">
       <div class="meta"><span class="tag">${esc(it.kind)}</span>${it.who ? `<span>🗣${esc(it.who)}</span>` : ''}${it.place ? `<span>📍${esc(it.place)}</span>` : ''}${st}${unsent ? '<span class="dot" title="まだPCへ送っていない">●</span>' : ''}</div>
       ${it.todo ? todoLine(it) : ''}
-      ${it.text ? `<div class="body">${esc(it.text)}</div>` : ''}
+      ${it.kind === '昔の話' ? storyCard(it) : it.text ? `<div class="body">${esc(it.text)}</div>` : ''}
       ${(it.photos || []).length ? `<div class="thumbs">${it.photos.map((pid) => `<img data-thumb="${esc(pid)}" alt="">`).join('')}</div>` : ''}
       ${it.better ? `<div class="better">👍 こうしたら良くなった：${esc(it.better)}</div>` : ''}
       ${it.want ? `<div class="want">💡 アプリに欲しい：${esc(it.want)}</div>` : ''}
@@ -369,7 +379,9 @@ function renderList() {
   }; });
   $('#list').querySelectorAll('.item').forEach((li) => {
     li.onclick = () => {
-      edit = db.items.find((i) => i.id === li.dataset.id) || null;
+      const pick = db.items.find((i) => i.id === li.dataset.id);
+      if (pick && pick.kind === '昔の話') { toast('昔の話はPCで直します'); return; }
+      edit = pick || null;
       fillForm();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
@@ -580,16 +592,17 @@ async function readReply(file) {
       if ((p.reply || '') !== (mine.reply || '') || (p.status || '') !== (mine.status || '')) { mine.reply = p.reply || ''; mine.status = p.status || ''; ch = true; }
       if ((p.updatedAt || '') > (mine.updatedAt || '')) { // PCで直したもの（済みにした・担当を変えた など）
         for (const k of ['date', 'place', 'who', 'text', 'better', 'want', 'todo', 'owner', 'due', 'done']) mine[k] = p[k] || '';
-        if (KINDS.includes(p.kind)) mine.kind = p.kind;
+        if (KINDS.includes(p.kind) || p.kind === '昔の話') mine.kind = p.kind;
+        for (const k of STORY) mine[k] = p[k] || '';
         mine.updatedAt = p.updatedAt; mine.sentAt = p.updatedAt; ch = true;
       }
       if (ch) upd++;
     } else {
       // 他の端末（iPad など）やPCで書いたもの
-      db.items.push({ id: p.id, date: p.date || '', place: p.place || '', who: p.who || '', kind: KINDS.includes(p.kind) ? p.kind : ({ 'そのほか': 'その他', '人・やりとり': '人・やり取り' }[p.kind] || 'その他'),
+      db.items.push({ ...Object.fromEntries(STORY.map((k) => [k, p[k] || ''])), id: p.id, date: p.date || '', place: p.place || '', who: p.who || '', kind: KINDS.includes(p.kind) || p.kind === '昔の話' ? p.kind : ({ 'そのほか': 'その他', '人・やりとり': '人・やり取り' }[p.kind] || 'その他'),
         text: p.text || '', better: p.better || '', want: p.want || '', status: p.status || '', reply: p.reply || '',
         todo: p.todo || '', owner: p.owner || '', due: p.due || '', done: p.done || '', photos: [],
-        device: p.device || 'PC', createdAt: p.createdAt || now(), updatedAt: p.updatedAt || p.createdAt || now(), sentAt: now() });
+        device: p.device || 'PC', createdAt: p.createdAt || now(), updatedAt: p.updatedAt || p.createdAt || now(), sentAt: [now(), p.updatedAt || ''].sort().pop() });
       add++;
     }
   }
@@ -609,7 +622,7 @@ function openSheet() {
 }
 
 function init() {
-  $('#kindFilter').innerHTML = '<option value="">種類：全部</option><option value="_todo">📌 まだのやること</option><option value="_unsent">まだ送っていない</option><option value="_want">アプリに欲しいこと</option><option value="_reply">返事のあるもの</option><option value="_photo">写真のあるもの</option>'
+  $('#kindFilter').innerHTML = '<option value="">種類：全部</option><option value="_todo">📌 まだのやること</option><option value="_story">📖 昔の話</option><option value="_unsent">まだ送っていない</option><option value="_want">アプリに欲しいこと</option><option value="_reply">返事のあるもの</option><option value="_photo">写真のあるもの</option>'
     + KINDS.map((k) => `<option>${esc(k)}</option>`).join('');
   $('#saveBtn').onclick = saveItem;
   $('#cancelBtn').onclick = () => { dropPhotos(formNewPhotos); edit = null; fillForm(); goBack(); };

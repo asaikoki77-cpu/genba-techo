@@ -134,3 +134,7 @@ body.mk-open { overflow: hidden; }
 .toast { display: flex; gap: 14px; align-items: center; }
 .toast[hidden] { display: none; }
 #toastUndo { flex: none; white-space: nowrap; background: none; border: 0; color: #f2c200; font: inherit; font-weight: bold; padding: 4px 0; }
+.story { margin-top: 6px; padding: 8px 10px; background: #fffaf0; border-left: 3px solid #d9a441; border-radius: 4px; display: flex; flex-direction: column; gap: 3px; }
+.st-head { font-weight: 700; }
+.stars { color: #d9a441; }
+.st-next { color: #1f4e79; }
